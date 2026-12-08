@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cassettes">
+<meta name="theme-color" content="#f2f0eb">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Lecteur de microcassettes</title>
+<style>
+:root{
+  --papier:#f2f0eb;--feuille:#fffefa;--encre:#1e2330;--doux:#5d5a53;--trait:#bdb8ad;--trait-fort:#7d786e;
+  --vert:#2d5a4c;--vert-pale:#e1ebe6;--ambre:#8a4b12;--ambre-pale:#f6e8d6;--rouge:#9b2c25;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --fs:20px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--papier);color:var(--encre);font-family:var(--sans);font-size:var(--fs)}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button{font:inherit;color:inherit;cursor:pointer}
+h1,h2,h3{font-family:var(--serif);font-weight:600;margin:0}
+
+/* barre du haut */
+.barre{display:flex;align-items:center;gap:.6em;padding:.6em 1em;border-bottom:1px solid var(--trait);background:var(--papier);position:sticky;top:0;z-index:5}
+.barre h1{font-size:1.35em;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bouton{border:1px solid var(--trait-fort);background:var(--feuille);border-radius:12px;padding:.45em .9em;min-height:2.4em}
+.bouton:active{background:var(--vert-pale)}
+.bouton.plein{background:var(--vert);border-color:var(--vert);color:#fff}
+.bouton.retour{font-size:1.05em}
+.petit{font-size:.8em}
+
+main{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}
+.page{max-width:980px;margin:0 auto;padding:1em}
+.vide{text-align:center;padding:3em 1em;line-height:1.5}
+.vide h2{font-size:1.6em;margin-bottom:.6em}
+.vide p{color:var(--doux);max-width:32em;margin:.6em auto}
+
+/* cassettes */
+.cassette{background:var(--feuille);border:1px solid var(--trait);border-radius:16px;margin:0 0 1em;overflow:hidden}
+.cassette .tete{display:flex;gap:1em;align-items:center;padding:1em}
+.cassette img{width:150px;height:100px;object-fit:cover;border-radius:8px;border:1px solid var(--trait);background:#eee}
+.cassette h2{font-size:1.45em}
+.cassette .etiq{color:var(--doux);font-style:italic;margin-top:.2em}
+.face{display:flex;align-items:center;gap:1em;width:100%;text-align:left;border:0;border-top:1px solid var(--trait);background:none;padding:.9em 1em}
+.face:active{background:var(--vert-pale)}
+.face .nom{font-family:var(--serif);font-size:1.25em;font-weight:600;flex:1}
+.face .info{color:var(--doux)}
+.fleche{font-size:1.4em;color:var(--trait-fort)}
+
+/* liste des messages */
+.photos{display:flex;gap:.6em;overflow-x:auto;padding-bottom:.6em;margin-bottom:.4em}
+.photos img{height:120px;border-radius:8px;border:1px solid var(--trait)}
+.message{display:flex;align-items:center;gap:1em;width:100%;text-align:left;background:var(--feuille);border:1px solid var(--trait);border-radius:14px;padding:.8em 1em;margin-bottom:.6em}
+.message:active{background:var(--vert-pale)}
+.message .num{font-family:var(--serif);font-size:1.5em;color:var(--vert);min-width:1.6em;text-align:center}
+.message .corps{flex:1;min-width:0}
+.message .sujet{font-family:var(--serif);font-size:1.2em;font-weight:600}
+.message .qui{color:var(--doux);margin-top:.15em}
+.message .duree{color:var(--doux);white-space:nowrap}
+.message.ecoute .num::after{content:" ✓";font-size:.6em;color:var(--vert)}
+
+/* lecteur */
+.lecteur{display:flex;flex-direction:column;height:100%}
+.entete{padding:.8em 1em .4em;max-width:980px;margin:0 auto;width:100%}
+.entete h2{font-size:1.6em}
+.entete .qui{color:var(--doux);margin-top:.2em}
+.entete .remarque{color:var(--ambre);margin-top:.3em;font-style:italic}
+.texte{flex:1;overflow:auto;padding:.5em 1em 40vh;max-width:980px;margin:0 auto;width:100%;-webkit-overflow-scrolling:touch}
+.ligne{display:block;width:100%;text-align:left;background:none;border:0;border-radius:10px;padding:.35em .6em;margin:.1em 0;font-family:var(--serif);font-size:1.15em;line-height:1.4;color:var(--trait-fort)}
+.ligne.passee{color:var(--doux)}
+.ligne.active{color:var(--encre);background:var(--ambre-pale);font-size:1.5em}
+.sans-texte{color:var(--doux);text-align:center;padding:2em;font-style:italic}
+.commandes{border-top:1px solid var(--trait);background:var(--feuille);padding:.6em 1em calc(.6em + env(safe-area-inset-bottom))}
+.commandes .interieur{max-width:980px;margin:0 auto}
+.temps{display:flex;align-items:center;gap:.7em;font-variant-numeric:tabular-nums;color:var(--doux)}
+input[type=range]{flex:1;-webkit-appearance:none;appearance:none;height:2.2em;background:transparent}
+input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:var(--trait)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;border-radius:50%;background:var(--vert);margin-top:-11px;border:3px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+input[type=range]::-moz-range-track{height:8px;border-radius:4px;background:var(--trait)}
+input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--vert);border:3px solid #fff}
+.transport{display:flex;justify-content:center;align-items:center;gap:1em;margin:.3em 0}
+.rond{width:3.4em;height:3.4em;border-radius:50%;border:1px solid var(--trait-fort);background:var(--feuille);font-size:1em;display:flex;align-items:center;justify-content:center;flex-direction:column;line-height:1}
+.rond small{font-size:.55em;margin-top:.15em}
+.rond.lire{width:4.6em;height:4.6em;background:var(--vert);border-color:var(--vert);color:#fff;font-size:1.25em}
+.rond:active{filter:brightness(.92)}
+.bas{display:flex;justify-content:space-between;gap:.6em}
+
+/* réglages */
+.voile.feuille{align-items:flex-end}
+.voile.feuille .boite{max-width:760px;border-radius:18px 18px 0 0;padding-bottom:calc(1.3em + env(safe-area-inset-bottom))}
+.reglage{display:flex;align-items:center;gap:.8em;margin:.2em 0}
+.reglage label{width:9.5em;font-weight:600}
+.reglage .val{width:3.6em;text-align:right;color:var(--doux);font-variant-numeric:tabular-nums}
+.vitesses{display:flex;gap:.4em;flex-wrap:wrap}
+.vitesses button{border:1px solid var(--trait-fort);background:var(--feuille);border-radius:10px;padding:.35em .7em;min-width:3.4em}
+.vitesses button.choisi{background:var(--vert);color:#fff;border-color:var(--vert)}
+.aide{color:var(--doux);font-size:.8em;margin:.3em 0 0}
+
+/* fenêtres */
+.voile{position:fixed;inset:0;background:rgba(30,35,48,.45);display:none;align-items:center;justify-content:center;z-index:20;padding:1em}
+.voile.ouvert{display:flex}
+.boite{background:var(--feuille);border-radius:18px;max-width:560px;width:100%;padding:1.3em;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.boite h3{font-size:1.4em;margin-bottom:.6em}
+.boite p{line-height:1.45}
+.boite .actions{display:flex;flex-direction:column;gap:.6em;margin-top:1em}
+.boite .actions .bouton{text-align:left}
+.progres{height:12px;background:var(--trait);border-radius:6px;overflow:hidden;margin:.8em 0}
+.progres div{height:100%;width:0;background:var(--vert);transition:width .2s}
+.taille{display:flex;gap:.6em;align-items:center}
+</style>
+</head>
+<body>
+<div class="barre" id="barre">
+  <button class="bouton retour" id="retour" hidden>‹ Retour</button>
+  <h1 id="titre">Les cassettes</h1>
+  <button class="bouton" id="menu" aria-label="Menu">☰ Menu</button>
+</div>
+<main id="contenu"></main>
+
+<div class="voile" id="voile-menu">
+  <div class="boite">
+    <h3>Menu</h3>
+    <div class="taille"><span style="flex:1">Taille du texte</span>
+      <button class="bouton" id="amoins">A−</button><button class="bouton" id="aplus">A+</button></div>
+    <div class="actions">
+      <button class="bouton plein" id="ouvrir">📂 Ouvrir un paquet de cassettes…</button>
+      <button class="bouton" id="effacer">🗑 Retirer toutes les cassettes de cet appareil</button>
+      <button class="bouton" id="fermer-menu">Fermer</button>
+    </div>
+    <p class="aide" id="info-stockage"></p>
+  </div>
+</div>
+<div class="voile" id="voile-import">
+  <div class="boite">
+    <h3 id="import-titre">Ouverture du paquet…</h3>
+    <p id="import-texte">Lecture du fichier.</p>
+    <div class="progres"><div id="import-barre"></div></div>
+  </div>
+</div>
+<div class="voile feuille" id="voile-reglages">
+  <div class="boite"><div style="display:flex;align-items:center;margin-bottom:.4em">
+    <h3 style="flex:1;margin:0">Réglages du son</h3>
+    <button class="bouton" id="fermer-reglages">Fermer</button></div>
+    <div id="reglages"></div>
+  </div>
+</div>
+<input type="file" id="fichier" accept=".zip,application/zip" hidden>
+<script src="lib/jszip.min.js"></script>
+<script>
+"use strict";
+/* ======================================================================
+   Stockage sur l'appareil (IndexedDB) : rien n'est envoyé sur Internet.
+   ====================================================================== */
+const BASE = "lecteur-microcassettes";
+function ouvrirBase() {
+  return new Promise((ok, ko) => {
+    const r = indexedDB.open(BASE, 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore("index"); r.result.createObjectStore("fichiers"); };
+    r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error);
+  });
+}
+async function lire(store, cle) {
+  const db = await ouvrirBase();
+  return new Promise((ok, ko) => {
+    const r = db.transaction(store).objectStore(store).get(cle);
+    r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error);
+  });
+}
+async function ecrire(store, cle, val) {
+  const db = await ouvrirBase();
+  return new Promise((ok, ko) => {
+    const t = db.transaction(store, "readwrite"); t.objectStore(store).put(val, cle);
+    t.oncomplete = () => ok(); t.onerror = () => ko(t.error);
+  });
+}
+async function vider() {
+  const db = await ouvrirBase();
+  return new Promise((ok, ko) => {
+    const t = db.transaction(["index", "fichiers"], "readwrite");
+    t.objectStore("index").clear(); t.objectStore("fichiers").clear();
+    t.oncomplete = () => ok(); t.onerror = () => ko(t.error);
+  });
+}
+
+/* ======================================================================
+   Préférences (taille du texte, réglages du son, positions d'écoute)
+   ====================================================================== */
+const PREFS_DEFAUT = { fs: 20, volume: 100, faibles: 0, clarte: 0, souffle: 0, vitesse: 1 };
+let prefs = Object.assign({}, PREFS_DEFAUT);
+try { Object.assign(prefs, JSON.parse(localStorage.getItem(BASE + "-prefs") || "{}")); } catch (e) {}
+function sauverPrefs() { try { localStorage.setItem(BASE + "-prefs", JSON.stringify(prefs)); } catch (e) {} }
+let positions = {};
+try { positions = JSON.parse(localStorage.getItem(BASE + "-positions") || "{}"); } catch (e) {}
+function sauverPositions() { try { localStorage.setItem(BASE + "-positions", JSON.stringify(positions)); } catch (e) {} }
+document.documentElement.style.setProperty("--fs", prefs.fs + "px");
+
+/* ======================================================================
+   Utilitaires
+   ====================================================================== */
+const $ = id => document.getElementById(id);
+const el = (tag, attrs = {}, ...enfants) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const c of enfants.flat()) if (c != null) e.append(c);
+  return e;
+};
+function hms(t) {
+  t = Math.max(0, Math.floor(t || 0));
+  const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+  return h ? `${h} h ${String(m).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+}
+function dureeTexte(t) {
+  t = Math.round(t || 0);
+  if (t < 60) return `${t} s`;
+  const h = Math.floor(t / 3600), m = Math.round(t % 3600 / 60);
+  return h ? `${h} h ${String(m).padStart(2, "0")}` : `${m} min`;
+}
+const urls = {};
+async function urlDe(chemin) {
+  if (urls[chemin]) return urls[chemin];
+  const b = await lire("fichiers", chemin);
+  if (!b) return null;
+  return (urls[chemin] = URL.createObjectURL(b));
+}
+
+/* ======================================================================
+   Données
+   ====================================================================== */
+let paquet = null;
+function toutesFaces() {
+  const res = [];
+  for (const c of paquet.cassettes) for (const f of c.faces) res.push({ c, f });
+  return res;
+}
+
+/* ======================================================================
+   Navigation
+   ====================================================================== */
+let vue = { nom: "accueil" };
+function aller(v, remplacer = false) {
+  vue = v;
+  if (remplacer) history.replaceState(v, ""); else history.pushState(v, "");
+  afficher();
+}
+window.addEventListener("popstate", e => { vue = e.state || { nom: "accueil" }; afficher(); });
+$("retour").onclick = () => history.back();
+
+function afficher() {
+  if (vue.nom !== "lecteur") audioPause();
+  const c = $("contenu");
+  c.innerHTML = "";
+  $("retour").hidden = vue.nom === "accueil";
+  if (vue.nom === "accueil") return afficherAccueil(c);
+  if (vue.nom === "face") return afficherFace(c);
+  if (vue.nom === "lecteur") return afficherLecteur(c);
+}
+
+/* ---------------- accueil ---------------- */
+async function afficherAccueil(c) {
+  $("titre").textContent = "Les cassettes";
+  const p = el("div", { class: "page" });
+  c.append(p);
+  if (!paquet || !paquet.cassettes.length) {
+    p.append(el("div", { class: "vide" },
+      el("h2", {}, "Aucune cassette pour l'instant"),
+      el("p", {}, "Les enregistrements arrivent dans un « paquet » préparé sur l'ordinateur et déposé dans iCloud Drive."),
+      el("p", {}, el("button", { class: "bouton plein", onclick: () => $("fichier").click() }, "📂 Ouvrir un paquet de cassettes…")),
+      el("p", { class: "petit" }, "Tout reste sur cet appareil : rien n'est envoyé sur Internet.")));
+    return;
+  }
+  for (const cas of paquet.cassettes) {
+    const img = el("img", { alt: "" });
+    const photo = cas.photos[0] || (cas.faces[0] && cas.faces[0].photos[0]);
+    if (photo) urlDe(photo).then(u => { if (u) img.src = u; }); else img.style.visibility = "hidden";
+    const bloc = el("div", { class: "cassette" },
+      el("div", { class: "tete" }, img,
+        el("div", {}, el("h2", {}, `Cassette ${cas.numero}`),
+          cas.etiquette ? el("div", { class: "etiq" }, `« ${cas.etiquette} »`) : null)));
+    for (const f of cas.faces) {
+      const total = f.messages.reduce((s, m) => s + (m.duree || 0), 0);
+      const ecoutes = f.messages.filter(m => positions[m.id] && positions[m.id].fini).length;
+      bloc.append(el("button", { class: "face", onclick: () => aller({ nom: "face", cas: cas.id, face: f.face }) },
+        el("span", { class: "nom" }, `Face ${f.face}`),
+        el("span", { class: "info" }, `${f.messages.length} enregistrement${f.messages.length > 1 ? "s" : ""} · ${dureeTexte(total)}`
+          + (ecoutes ? ` · ${ecoutes} écouté${ecoutes > 1 ? "s" : ""}` : "")),
+        el("span", { class: "fleche" }, "›")));
+    }
+    p.append(bloc);
+  }
+}
+
+/* ---------------- liste d'une face ---------------- */
+function trouverFace(cid, face) {
+  const cas = paquet.cassettes.find(c => c.id === cid);
+  return cas ? { cas, f: cas.faces.find(f => f.face === face) } : {};
+}
+function afficherFace(c) {
+  const { cas, f } = trouverFace(vue.cas, vue.face);
+  if (!f) return aller({ nom: "accueil" }, true);
+  $("titre").textContent = `Cassette ${cas.numero} · face ${f.face}`;
+  const p = el("div", { class: "page" });
+  c.append(p);
+  if (f.photos.length) {
+    const ph = el("div", { class: "photos" });
+    for (const x of f.photos) { const i = el("img", { alt: "Étiquette" }); urlDe(x).then(u => u && (i.src = u)); ph.append(i); }
+    p.append(ph);
+  }
+  for (const m of f.messages) {
+    const qui = [m.interlocuteurs.join(", "), m.date].filter(Boolean).join(" · ");
+    p.append(el("button", { class: "message" + (positions[m.id] && positions[m.id].fini ? " ecoute" : ""),
+        onclick: () => aller({ nom: "lecteur", cas: cas.id, face: f.face, id: m.id }) },
+      el("span", { class: "num" }, String(m.numero)),
+      el("span", { class: "corps" }, el("div", { class: "sujet" }, m.sujet || "Sans titre"),
+        qui ? el("div", { class: "qui" }, qui) : null),
+      el("span", { class: "duree" }, dureeTexte(m.duree))));
+  }
+}
+
+/* ======================================================================
+   Son : élément audio + chaîne Web Audio (réglages en direct)
+   ====================================================================== */
+const audio = new Audio();
+audio.preload = "auto";
+audio.preservesPitch = audio.webkitPreservesPitch = audio.mozPreservesPitch = true;
+let ctx = null, n = {};
+function chaine() {
+  if (ctx) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  ctx = new AC();
+  const src = ctx.createMediaElementSource(audio);
+  n.grave = ctx.createBiquadFilter(); n.grave.type = "highpass"; n.grave.Q.value = 0.7;
+  n.aigu = ctx.createBiquadFilter(); n.aigu.type = "lowpass"; n.aigu.Q.value = 0.7;
+  n.clarte = ctx.createBiquadFilter(); n.clarte.type = "peaking"; n.clarte.frequency.value = 2500; n.clarte.Q.value = 0.8;
+  n.comp = ctx.createDynamicsCompressor(); n.comp.knee.value = 10; n.comp.attack.value = 0.005; n.comp.release.value = 0.25;
+  n.rattrapage = ctx.createGain();
+  n.limiteur = ctx.createDynamicsCompressor();
+  n.limiteur.threshold.value = -3; n.limiteur.knee.value = 0; n.limiteur.ratio.value = 20;
+  n.limiteur.attack.value = 0.001; n.limiteur.release.value = 0.1;
+  n.volume = ctx.createGain();
+  src.connect(n.grave); n.grave.connect(n.aigu); n.aigu.connect(n.clarte); n.clarte.connect(n.comp);
+  n.comp.connect(n.rattrapage); n.rattrapage.connect(n.limiteur); n.limiteur.connect(n.volume); n.volume.connect(ctx.destination);
+  appliquerReglages();
+}
+function appliquerReglages() {
+  audio.playbackRate = prefs.vitesse;
+  if (!ctx) return;
+  const t = ctx.currentTime, v = x => x / 100;
+  n.volume.gain.setTargetAtTime(v(prefs.volume), t, 0.03);
+  // Voix faibles : compresseur de plus en plus fort, puis remontée de l'ensemble
+  const f = v(prefs.faibles);
+  n.comp.threshold.setTargetAtTime(-10 - 40 * f, t, 0.03);
+  n.comp.ratio.setTargetAtTime(1 + 11 * f, t, 0.03);
+  n.rattrapage.gain.setTargetAtTime(Math.pow(10, (20 * f) / 20), t, 0.03);
+  // Clarté : relève des consonnes jusqu'à +12 dB
+  n.clarte.gain.setTargetAtTime(12 * v(prefs.clarte), t, 0.03);
+  // Souffle / grave : coupe l'aigu (16 → 3,5 kHz) et le grave (40 → 180 Hz)
+  const s = v(prefs.souffle);
+  n.aigu.frequency.setTargetAtTime(16000 * Math.pow(3500 / 16000, s), t, 0.03);
+  n.grave.frequency.setTargetAtTime(40 * Math.pow(180 / 40, s), t, 0.03);
+}
+function audioPause() { if (!audio.paused) audio.pause(); }
+
+/* ---------------- lecteur ---------------- */
+let courant = null;   // { cas, f, m, index }
+let lignes = [];
+let ligneActive = -1;
+function voisins() {
+  const tout = [];
+  for (const { c, f } of toutesFaces()) for (const m of f.messages) tout.push({ cas: c, f, m });
+  const i = tout.findIndex(x => x.m.id === courant.m.id);
+  return { prec: tout[i - 1], suiv: tout[i + 1] };
+}
+async function afficherLecteur(c) {
+  const { cas, f } = trouverFace(vue.cas, vue.face);
+  const m = f && f.messages.find(x => x.id === vue.id);
+  if (!m) return aller({ nom: "accueil" }, true);
+  courant = { cas, f, m };
+  $("titre").textContent = `Cassette ${cas.numero} · face ${f.face} · n° ${m.numero}`;
+  const qui = [m.interlocuteurs.join(", "), m.date].filter(Boolean).join(" · ");
+  const texte = el("div", { class: "texte", id: "texte" });
+  lignes = []; ligneActive = -1;
+  if (m.soustitres && m.soustitres.length) {
+    m.soustitres.forEach(([d], i) => {
+      const b = el("button", { class: "ligne", onclick: () => { audio.currentTime = Math.max(0, d - 0.2); jouer(); } },
+        m.soustitres[i][2]);
+      lignes.push(b); texte.append(b);
+    });
+  } else {
+    texte.append(el("div", { class: "sans-texte" }, "Pas de sous-titres pour cet enregistrement."));
+  }
+  const curseur = el("input", { type: "range", min: 0, max: 1000, value: 0, id: "curseur", "aria-label": "Position" });
+  const tps = el("span", { id: "tps" }, "0:00"), tot = el("span", { id: "tot" }, hms(m.duree));
+  const lire = el("button", { class: "rond lire", id: "lire", onclick: basculer, "aria-label": "Lecture" }, "▶");
+  const { prec, suiv } = voisins();
+  const reglages = el("div", {},
+    reglage("Volume", "volume", 0, 200, "%"),
+    reglage("Voix faibles", "faibles", 0, 100, "%"),
+    reglage("Clarté", "clarte", 0, 100, "%"),
+    reglage("Souffle / grave", "souffle", 0, 100, "%"),
+    el("div", { class: "reglage" }, el("label", {}, "Vitesse"),
+      el("div", { class: "vitesses" }, [0.75, 1, 1.25, 1.5, 2].map(x =>
+        el("button", { class: x === prefs.vitesse ? "choisi" : "", onclick: e => {
+          prefs.vitesse = x; sauverPrefs(); appliquerReglages();
+          e.target.parentNode.querySelectorAll("button").forEach(b => b.classList.toggle("choisi", b === e.target));
+        } }, `×${String(x).replace(".", ",")}`)))),
+    el("p", { class: "aide" }, "« Voix faibles » remonte les voix lointaines ou au téléphone. « Clarté » rend les mots plus nets. « Souffle / grave » retire le souffle de la bande et les grondements."),
+    el("div", { style: "text-align:right" }, el("button", { class: "bouton petit", onclick: () => {
+      Object.assign(prefs, { volume: 100, faibles: 0, clarte: 0, souffle: 0, vitesse: 1 });
+      sauverPrefs(); appliquerReglages(); $("reglages").replaceChildren(); afficher();
+      $("voile-reglages").classList.add("ouvert"); } }, "Tout remettre à zéro")));
+  c.append(el("div", { class: "lecteur" },
+    el("div", { class: "entete" }, el("h2", {}, m.sujet || "Sans titre"),
+      qui ? el("div", { class: "qui" }, qui) : null,
+      m.remarque ? el("div", { class: "remarque" }, m.remarque) : null),
+    texte,
+    el("div", { class: "commandes" }, el("div", { class: "interieur" },
+      el("div", { class: "temps" }, tps, curseur, tot),
+      el("div", { class: "transport" },
+        el("button", { class: "rond", onclick: () => decaler(-10), "aria-label": "Reculer de 10 secondes" }, "↺", el("small", {}, "10 s")),
+        lire,
+        el("button", { class: "rond", onclick: () => decaler(10), "aria-label": "Avancer de 10 secondes" }, "↻", el("small", {}, "10 s"))),
+      el("div", { class: "bas" },
+        el("button", { class: "bouton petit", disabled: !prec, onclick: () => prec && aller(
+          { nom: "lecteur", cas: prec.cas.id, face: prec.f.face, id: prec.m.id, auto: !audio.paused }, true) }, "‹ Précédent"),
+        el("button", { class: "bouton petit", onclick: () => $("voile-reglages").classList.add("ouvert") },
+          "🎚 Réglages du son"),
+        el("button", { class: "bouton petit", disabled: !suiv, onclick: () => suiv && aller(
+          { nom: "lecteur", cas: suiv.cas.id, face: suiv.f.face, id: suiv.m.id, auto: !audio.paused }, true) }, "Suivant ›"))))));
+  $("reglages").replaceChildren(reglages);
+  curseur.addEventListener("input", () => { if (audio.duration) audio.currentTime = curseur.value / 1000 * audio.duration; });
+  const u = await urlDe(m.audio);
+  if (!u) { texte.prepend(el("div", { class: "sans-texte" }, "Son introuvable : rouvrir le paquet.")); return; }
+  if (audio.dataset.id !== m.id) {
+    audio.src = u; audio.dataset.id = m.id;
+    const pos = positions[m.id];
+    audio.addEventListener("loadedmetadata", () => {
+      if (pos && !pos.fini && pos.t > 5 && pos.t < audio.duration - 5) audio.currentTime = pos.t;
+    }, { once: true });
+  }
+  appliquerReglages();
+  if (vue.auto) jouer();
+  majTemps();
+}
+function reglage(nom, cle, min, max, unite) {
+  const val = el("span", { class: "val" }, prefs[cle] + " " + unite);
+  const r = el("input", { type: "range", min, max, value: prefs[cle], "aria-label": nom });
+  r.addEventListener("input", () => { prefs[cle] = +r.value; val.textContent = r.value + " " + unite; appliquerReglages(); sauverPrefs(); });
+  return el("div", { class: "reglage" }, el("label", {}, nom), r, val);
+}
+function jouer() {
+  chaine();
+  if (ctx.state === "suspended") ctx.resume();
+  audio.play().catch(() => {});
+}
+function basculer() { if (audio.paused) jouer(); else audio.pause(); }
+function decaler(dt) { audio.currentTime = Math.min(Math.max(0, audio.currentTime + dt), audio.duration || 0); }
+function majTemps() {
+  if (vue.nom !== "lecteur" || !courant) return;
+  const t = audio.currentTime, d = audio.duration || courant.m.duree;
+  if ($("tps")) $("tps").textContent = hms(t);
+  if ($("tot")) $("tot").textContent = hms(d);
+  if ($("curseur") && d) $("curseur").value = Math.round(t / d * 1000);
+  if ($("lire")) $("lire").textContent = audio.paused ? "▶" : "❚❚";
+  const st = courant.m.soustitres || [];
+  let i = -1;
+  for (let k = 0; k < st.length; k++) { if (st[k][0] <= t + 0.15) i = k; else break; }
+  if (i !== ligneActive) {
+    lignes.forEach((b, k) => { b.classList.toggle("active", k === i); b.classList.toggle("passee", k < i); });
+    ligneActive = i;
+    if (i >= 0 && lignes[i]) {
+      const zone = $("texte"), b = lignes[i];
+      zone.scrollTo({ top: b.offsetTop - zone.clientHeight * 0.35, behavior: "smooth" });
+    }
+  }
+}
+audio.addEventListener("timeupdate", () => {
+  majTemps();
+  if (courant && audio.dataset.id === courant.m.id) {
+    positions[courant.m.id] = Object.assign(positions[courant.m.id] || {}, { t: audio.currentTime });
+    if (Math.random() < 0.1) sauverPositions();
+  }
+});
+audio.addEventListener("play", majTemps);
+audio.addEventListener("pause", () => { majTemps(); sauverPositions(); });
+audio.addEventListener("ended", () => {
+  if (!courant) return;
+  positions[courant.m.id] = { t: 0, fini: true }; sauverPositions();
+  const { suiv } = voisins();
+  if (suiv && suiv.f === courant.f) aller({ nom: "lecteur", cas: suiv.cas.id, face: suiv.f.face, id: suiv.m.id, auto: true }, true);
+});
+setInterval(() => { if (!audio.paused) majTemps(); }, 250);
+if ("mediaSession" in navigator) {
+  navigator.mediaSession.setActionHandler("play", jouer);
+  navigator.mediaSession.setActionHandler("pause", () => audio.pause());
+  navigator.mediaSession.setActionHandler("seekbackward", () => decaler(-10));
+  navigator.mediaSession.setActionHandler("seekforward", () => decaler(10));
+}
+
+/* ======================================================================
+   Ouverture d'un paquet (.zip préparé sur l'ordinateur)
+   ====================================================================== */
+$("fichier").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  fermerMenu();
+  const v = $("voile-import"), barre = $("import-barre"), txt = $("import-texte");
+  v.classList.add("ouvert"); barre.style.width = "0";
+  $("import-titre").textContent = "Ouverture du paquet…";
+  try {
+    txt.textContent = `Lecture de « ${f.name} » (${Math.round(f.size / 1e6)} Mo)…`;
+    const zip = await JSZip.loadAsync(f);
+    const idx = zip.file("paquet.json");
+    if (!idx) throw new Error("ce fichier n'est pas un paquet de cassettes (paquet.json absent).");
+    const nouveau = JSON.parse(await idx.async("string"));
+    if (nouveau.format !== "lecteur-microcassettes-paquet") throw new Error("format de paquet inconnu.");
+    const fichiers = Object.keys(zip.files).filter(k => !zip.files[k].dir && k !== "paquet.json");
+    let i = 0;
+    for (const k of fichiers) {
+      const type = k.endsWith(".m4a") ? "audio/mp4" : k.endsWith(".jpg") ? "image/jpeg" : "application/octet-stream";
+      const b = new Blob([await zip.file(k).async("arraybuffer")], { type });
+      await ecrire("fichiers", k, b);
+      if (urls[k]) { URL.revokeObjectURL(urls[k]); delete urls[k]; }
+      i++;
+      barre.style.width = Math.round(i / fichiers.length * 100) + "%";
+      txt.textContent = `Copie sur l'appareil : ${i} / ${fichiers.length}`;
+    }
+    await ecrire("index", "paquet", nouveau);
+    paquet = nouveau;
+    const nb = toutesFaces().reduce((s, x) => s + x.f.messages.length, 0);
+    $("import-titre").textContent = "C'est prêt";
+    txt.textContent = `${paquet.cassettes.length} cassette(s), ${nb} enregistrements.`;
+    setTimeout(() => v.classList.remove("ouvert"), 1500);
+    aller({ nom: "accueil" }, true);
+  } catch (err) {
+    $("import-titre").textContent = "Impossible d'ouvrir ce fichier";
+    txt.textContent = String(err.message || err);
+    setTimeout(() => v.classList.remove("ouvert"), 5000);
+  }
+});
+
+/* ======================================================================
+   Menu
+   ====================================================================== */
+function fermerMenu() { $("voile-menu").classList.remove("ouvert"); }
+$("menu").onclick = async () => {
+  $("voile-menu").classList.add("ouvert");
+  if (navigator.storage && navigator.storage.estimate) {
+    const e = await navigator.storage.estimate();
+    $("info-stockage").textContent = `Place utilisée sur cet appareil : ${Math.round((e.usage || 0) / 1e6)} Mo.`;
+  }
+};
+$("fermer-menu").onclick = fermerMenu;
+$("fermer-reglages").onclick = () => $("voile-reglages").classList.remove("ouvert");
+$("voile-reglages").onclick = e => { if (e.target.id === "voile-reglages") $("voile-reglages").classList.remove("ouvert"); };
+$("voile-menu").onclick = e => { if (e.target.id === "voile-menu") fermerMenu(); };
+$("ouvrir").onclick = () => $("fichier").click();
+$("effacer").onclick = async () => {
+  if (!confirm("Retirer toutes les cassettes de cet appareil ?\n\nLes enregistrements restent sur l'ordinateur : on pourra rouvrir le paquet.")) return;
+  audioPause(); audio.removeAttribute("src"); delete audio.dataset.id;
+  await vider(); paquet = null; fermerMenu(); aller({ nom: "accueil" }, true);
+};
+function taille(d) {
+  prefs.fs = Math.min(30, Math.max(15, prefs.fs + d)); sauverPrefs();
+  document.documentElement.style.setProperty("--fs", prefs.fs + "px");
+}
+$("amoins").onclick = () => taille(-2);
+$("aplus").onclick = () => taille(2);
+document.addEventListener("keydown", e => {
+  if (vue.nom !== "lecteur" || e.target.tagName === "INPUT") return;
+  if (e.code === "Space") { e.preventDefault(); basculer(); }
+  if (e.code === "ArrowLeft") decaler(-10);
+  if (e.code === "ArrowRight") decaler(10);
+});
+
+/* ======================================================================
+   Démarrage
+   ====================================================================== */
+(async () => {
+  try { paquet = await lire("index", "paquet"); } catch (e) { paquet = null; }
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  history.replaceState({ nom: "accueil" }, "");
+  afficher();
+})();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
