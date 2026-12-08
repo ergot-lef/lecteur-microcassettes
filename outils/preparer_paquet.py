@@ -130,6 +130,7 @@ def main():
                         z.write(reduire_photo(p, Path(arc).stem), arc)
                     cible.append(arc)
                 if not liste:
+                    photos_cas.extend(photos_face)  # face pas encore écoutée : photo montrée avec la cassette
                     continue
                 entree_face = {"face": face, "photos": photos_face, "messages": []}
                 print(f"  Cassette {cas.get('numero', 0):02d} face {face} : {len(liste)} messages", flush=True)

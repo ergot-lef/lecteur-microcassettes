@@ -41,7 +41,12 @@ main{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}
 /* cassettes */
 .cassette{background:var(--feuille);border:1px solid var(--trait);border-radius:16px;margin:0 0 1em;overflow:hidden}
 .cassette .tete{display:flex;gap:1em;align-items:center;padding:1em}
-.cassette img{width:150px;height:100px;object-fit:cover;border-radius:8px;border:1px solid var(--trait);background:#eee}
+.cassette img{width:150px;height:100px;object-fit:cover;border-radius:8px;border:1px solid var(--trait);background:#eee;cursor:zoom-in}
+.vignettes{display:flex;gap:.5em;overflow-x:auto;padding:0 1em 1em}
+.vignettes img{width:120px;height:80px}
+.grande{position:fixed;inset:0;background:rgba(20,20,20,.92);z-index:30;display:flex;align-items:center;justify-content:center;padding:1em}
+.grande img{max-width:100%;max-height:100%;border-radius:8px;box-shadow:0 8px 40px rgba(0,0,0,.5)}
+.grande button{position:absolute;top:calc(1em + env(safe-area-inset-top));right:1em;background:#fff;border:0;border-radius:12px;padding:.5em .9em}
 .cassette h2{font-size:1.45em}
 .cassette .etiq{color:var(--doux);font-style:italic;margin-top:.2em}
 .face{display:flex;align-items:center;gap:1em;width:100%;text-align:left;border:0;border-top:1px solid var(--trait);background:none;padding:.9em 1em}
@@ -52,7 +57,7 @@ main{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}
 
 /* liste des messages */
 .photos{display:flex;gap:.6em;overflow-x:auto;padding-bottom:.6em;margin-bottom:.4em}
-.photos img{height:120px;border-radius:8px;border:1px solid var(--trait)}
+.photos img{height:120px;border-radius:8px;border:1px solid var(--trait);cursor:zoom-in}
 .message{display:flex;align-items:center;gap:1em;width:100%;text-align:left;background:var(--feuille);border:1px solid var(--trait);border-radius:14px;padding:.8em 1em;margin-bottom:.6em}
 .message:active{background:var(--vert-pale)}
 .message .num{font-family:var(--serif);font-size:1.5em;color:var(--vert);min-width:1.6em;text-align:center}
@@ -229,6 +234,20 @@ async function urlDe(chemin) {
   return (urls[chemin] = URL.createObjectURL(b));
 }
 
+function agrandir(chemin) {
+  urlDe(chemin).then(u => {
+    if (!u) return;
+    const v = el("div", { class: "grande", onclick: () => v.remove() },
+      el("img", { src: u, alt: "Photo de la cassette" }), el("button", {}, "Fermer ✕"));
+    document.body.append(v);
+  });
+}
+function vignette(chemin) {
+  const i = el("img", { alt: "Photo de la cassette", onclick: e => { e.stopPropagation(); agrandir(chemin); } });
+  urlDe(chemin).then(u => { if (u) i.src = u; });
+  return i;
+}
+
 /* ======================================================================
    Données
    ====================================================================== */
@@ -275,13 +294,13 @@ async function afficherAccueil(c) {
     return;
   }
   for (const cas of paquet.cassettes) {
-    const img = el("img", { alt: "" });
-    const photo = cas.photos[0] || (cas.faces[0] && cas.faces[0].photos[0]);
-    if (photo) urlDe(photo).then(u => { if (u) img.src = u; }); else img.style.visibility = "hidden";
+    const toutes = [...cas.faces.flatMap(f => f.photos), ...cas.photos];
+    const img = toutes.length ? vignette(toutes[0]) : el("img", { alt: "", style: "visibility:hidden" });
     const bloc = el("div", { class: "cassette" },
       el("div", { class: "tete" }, img,
         el("div", {}, el("h2", {}, `Cassette ${cas.numero}`),
-          cas.etiquette ? el("div", { class: "etiq" }, `« ${cas.etiquette} »`) : null)));
+          cas.etiquette ? el("div", { class: "etiq" }, `« ${cas.etiquette} »`) : null)),
+      toutes.length > 1 ? el("div", { class: "vignettes" }, toutes.slice(1).map(vignette)) : null);
     for (const f of cas.faces) {
       const total = f.messages.reduce((s, m) => s + (m.duree || 0), 0);
       const ecoutes = f.messages.filter(m => positions[m.id] && positions[m.id].fini).length;
@@ -308,7 +327,7 @@ function afficherFace(c) {
   c.append(p);
   if (f.photos.length) {
     const ph = el("div", { class: "photos" });
-    for (const x of f.photos) { const i = el("img", { alt: "Étiquette" }); urlDe(x).then(u => u && (i.src = u)); ph.append(i); }
+    for (const x of f.photos) ph.append(vignette(x));
     p.append(ph);
   }
   for (const m of f.messages) {

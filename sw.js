@@ -1,7 +1,7 @@
 // Fait fonctionner l'application sans connexion.
 // Les enregistrements ne passent jamais par ici : ils restent sur l'appareil (IndexedDB).
 // Pensez à changer VERSION à chaque mise à jour du site.
-const VERSION = 'cassettes-v1';
+const VERSION = 'cassettes-v2';
 const FICHIERS = [
   './', './index.html', './manifest.webmanifest', './lib/jszip.min.js',
   './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png'
